@@ -1,7 +1,7 @@
 #[cfg(not(feature = "experimental-seqair"))]
 use super::{
     indels::{IndelAllele, IndelObservation},
-    overlapping_reads::{NameCollector, resolve_pair},
+    overlapping_reads::{DedupInfo, NameCollector, resolve_pair},
     ref_features::{dinucleotide_run_at, homopolymer_run_at, indel_ref_window_at},
 };
 use crate::sequence::Segment;
@@ -156,6 +156,7 @@ impl Pileup {
             .filter(|(_, seen_base)| params.quality.filter(seen_base))
             .take(max_reads);
 
+        collector.prepare(max_reads);
         let reads = match collector {
             NameCollector::Skip => {
                 for (_, read) in alignments {
@@ -163,14 +164,14 @@ impl Pileup {
                 }
                 SimpleReads(raw_reads.into())
             }
-            NameCollector::Collect(buf) => {
-                buf.prepare(max_reads);
+            NameCollector::Collect(_) => {
                 let mut to_remove = SmallVec::<usize, 16>::new();
                 for (name, read) in alignments {
                     let this_idx = raw_reads.len();
+                    let info = DedupInfo { idx: this_idx, base: read.base, second: read.second };
                     raw_reads.push(read);
-                    if let Some(other_idx) = buf.see(name, this_idx) {
-                        resolve_pair(&raw_reads, this_idx, other_idx, &mut to_remove);
+                    if let Some(other) = collector.see(name, info) {
+                        resolve_pair(&info, info.idx, &other, other.idx, &mut to_remove);
                     }
                 }
                 to_remove.sort_unstable();
