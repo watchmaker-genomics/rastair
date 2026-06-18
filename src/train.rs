@@ -10,11 +10,13 @@
 //! 4. Scaling: do Platt scaling on everything but the sampled data
 //! 5. Export: Build `RastairFlatModel` and write to file
 
+#[cfg(not(feature = "experimental-seqair"))]
+use crate::call::process::calculate_pileup_metrics;
 use crate::{
     call::{
         ml::DEFAULT_ML_THRESHOLD,
         pileup::indels::IndelAllele,
-        process::{PileupMappingParams, calculate_pileup_metrics, get_pileups},
+        process::{PileupMappingParams, get_pileups},
         variant_calling::indel_calling::{self, IndelParams},
     },
     metrics::{
@@ -651,7 +653,14 @@ fn collect_training_data_from_segment(
     let (segment, pileup_iter) =
         get_pileups(readers, chunk_region, &mapping_params).wrap_err("Failed to build pileups")?;
 
-    let metrics = calculate_pileup_metrics(pileup_iter, &segment);
+    #[cfg(not(feature = "experimental-seqair"))]
+    let metrics: Box<dyn Iterator<Item = Result<PileupMetrics>>> =
+        Box::new(calculate_pileup_metrics(pileup_iter, &segment));
+    #[cfg(feature = "experimental-seqair")]
+    let metrics: Box<dyn Iterator<Item = Result<PileupMetrics>>> = {
+        let _ = segment;
+        Box::new(pileup_iter.map(Ok))
+    };
 
     // Process each position with metrics
     metrics
@@ -663,11 +672,11 @@ fn collect_training_data_from_segment(
             Ok(x) => Some(x),
         })
         .map_surrounding(|before, current, after| {
-            let pos = u64::from(current.pileup.pos);
+            let pos = u64::from(current.pos);
 
             // -- SNP alt alleles --
             for alt in &current.alts {
-                let ref_base = current.pileup.reference_base;
+                let ref_base = current.reference_base;
                 let alt_base = alt.base;
 
                 // Skip Unknown bases
