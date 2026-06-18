@@ -9,7 +9,7 @@ use std::{ops::Deref, rc::Rc};
 use crate::{
     call::pileup::{
         Pileup,
-        from_hts::{ReadMismatchCache, ReadOrientationCache},
+        hts_utils::{ReadMismatchCache, ReadOrientationCache},
         overlapping_reads::NameCollector,
     },
     sequence::Readers,
