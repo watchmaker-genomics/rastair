@@ -441,8 +441,13 @@ fn process_collected_pileups(
 
     if params.indel.experimental_indels {
         for p in &mut pileups {
-            p.indel_calls =
-                variant_calling::indel_calling::call_indels(&p.indels, &params.indel, ml.enabled());
+            if let Some(ref mut d) = p.indel_data {
+                d.calls = variant_calling::indel_calling::call_indels(
+                    &d.counts,
+                    &params.indel,
+                    ml.enabled(),
+                );
+            }
         }
     }
 

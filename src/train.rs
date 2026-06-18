@@ -715,8 +715,8 @@ fn collect_training_data_from_segment(
             }
 
             // -- Indel alleles --
-            if !current.indels.is_empty() {
-                let indel_calls = indel_calling::call_indels(&current.indels, indel_params, true);
+            if let Some(ref d) = current.indel_data {
+                let indel_calls = indel_calling::call_indels(&d.counts, indel_params, true);
                 for call in &indel_calls {
                     let indel_key = IndelKey { pos, allele: call.allele.clone() };
                     let label = if indel_truth.contains(&indel_key) { 1.0 } else { 0.0 };
