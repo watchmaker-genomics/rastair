@@ -642,7 +642,7 @@ pub struct MetricsForIndel<'p> {
 }
 
 pub(crate) fn aggregate_indels(
-    indel_observations: &SmallVec<indels::IndelObservation, 0>,
+    indel_observations: &[indels::IndelObservation],
     total_reads: usize,
     depth_offset: u32,
 ) -> indels::IndelCounts {
