@@ -158,14 +158,41 @@ calculate_cutoff <- function(mbias_table) {
   return(c(left=left_cutoff, right=right_cutoff))
 }
 
-post_process_mbias_table <- function(mbias_table) {
+post_process_mbias_table <- function(mbias_table, flip=TRUE) {
   mbias_table$strand <- as.factor(t(simplify2array(strsplit(as.character(mbias_table$type), "/", fixed=TRUE)))[,1])
   mbias_table$read_pair <- as.factor(t(simplify2array(strsplit(as.character(mbias_table$type), "/", fixed=TRUE)))[,2])
 
-  # Flip reverse reads so that the order of beta is always 5' to 3' relative to the sequencing direction
+  if (flip) {
+    mbias_table <- flip_reverse_reads(mbias_table)
+  }
+  return(mbias_table)
+}
+
+# Flip reverse reads so that the order of beta is always 5' to 3' relative to the sequencing direction.
+# Mirroring by the longest read only lines up for full-length reads, so use this for display only.
+flip_reverse_reads <- function(mbias_table) {
   mbias_table$X.pos[which(mbias_table$strand=="OT" & mbias_table$read_pair=="2")] <- rev(subset(mbias_table, strand=="OT" & read_pair=="2")$X.pos)
   mbias_table$X.pos[which(mbias_table$strand=="OB" & mbias_table$read_pair=="1")] <- rev(subset(mbias_table, strand=="OB" & read_pair=="1")$X.pos)
   return(mbias_table)
+}
+
+# Cutoffs from an unflipped table. rastair mbias counts positions from the left end of the
+# alignment, so for each read end one type has that end at position 0 whatever the read
+# length: R1 5' OT/1, R1 3' OB/1, R2 5' OB/2, R2 3' OT/2. The other ends are smeared by
+# variable read lengths (adapter trimming). The bias is strand-symmetric, so each end is
+# measured where it is exact and OT and OB get the same cutoffs.
+calculate_exact_end_cutoffs <- function(mbias_table) {
+  left_of <- function(s, r) {
+    calculate_cutoff(subset(mbias_table, strand==s & read_pair==r))[["left"]]
+  }
+  r1_5p <- left_of("OT", "1")
+  r1_3p <- left_of("OB", "1")
+  r2_5p <- left_of("OB", "2")
+  r2_3p <- left_of("OT", "2")
+  return(data.frame(strand=factor(c("OT", "OT", "OB", "OB")),
+                    read_pair=factor(c("1", "2", "1", "2")),
+                    left=c(r1_5p, r2_5p, r1_5p, r2_5p),
+                    right=c(r1_3p, r2_3p, r1_3p, r2_3p)))
 }
 
 add_CI <- function(mbias_table) {
@@ -224,21 +251,16 @@ main <- function() {
     quit(save="no", status=0)
   }
   # Add strand and read_pair columns
-  mbias_table <- post_process_mbias_table(mbias_table)
+  mbias_table <- post_process_mbias_table(mbias_table, flip=FALSE)
 
   # add confidence intervals
   mbias_table <- add_CI(mbias_table)
 
   # Calculate optimal cutoffs
-  cutoffs <- rbind(data.frame(strand="OT", read_pair="1", as.list(calculate_cutoff(subset(mbias_table, strand=="OT" & read_pair == "1")))),
-                   data.frame(strand="OT", read_pair="2", as.list(calculate_cutoff(subset(mbias_table, strand=="OT" & read_pair == "2")))),
-                   data.frame(strand="OB", read_pair="1", as.list(calculate_cutoff(subset(mbias_table, strand=="OB" & read_pair == "1")))),
-                   data.frame(strand="OB", read_pair="2", as.list(calculate_cutoff(subset(mbias_table, strand=="OB" & read_pair == "2")))))
-  cutoffs$strand <- as.factor(cutoffs$strand)
-  cutoffs$read_pair <- as.factor(cutoffs$read_pair)
+  cutoffs <- calculate_exact_end_cutoffs(mbias_table)
 
   if (!value_from_args(args, c("-n", "--no-plot"), is.boolean = TRUE)) {
-    generate_figure(mbias_table, args, cutoffs)
+    generate_figure(flip_reverse_reads(mbias_table), args, cutoffs)
   }
 
   write.table(cutoffs, stdout(), sep="\t", quote=FALSE, row.names = FALSE, col.names = TRUE)

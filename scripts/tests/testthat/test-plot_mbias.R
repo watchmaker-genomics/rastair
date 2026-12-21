@@ -77,3 +77,39 @@ test_that("it can deal with missing data", {
   expect_contains(names(test_table), c("upper_ci", "lower_ci"))
   expect_equal(dim(test_table), c(200, 9))
 })
+
+test_that("exact-end cutoffs are the same for OT and OB", {
+  test_table <- generate_test_table()
+  test_table <- post_process_mbias_table(test_table, flip=FALSE)
+  test_table <- add_CI(test_table)
+
+  cutoffs <- calculate_exact_end_cutoffs(test_table)
+  ot <- subset(cutoffs, strand=="OT")
+  ob <- subset(cutoffs, strand=="OB")
+
+  expect_equal(ot$left, ob$left)
+  expect_equal(ot$right, ob$right)
+  # R2 5' bias sits at the start of OB/2, the type with that end at position 0
+  expect_gte(subset(cutoffs, strand=="OT" & read_pair == "2")$left, 6)
+  expect_equal(subset(cutoffs, strand=="OT" & read_pair == "1")$left, 0)
+  expect_equal(subset(cutoffs, strand=="OT" & read_pair == "1")$right, 0)
+  expect_equal(subset(cutoffs, strand=="OT" & read_pair == "2")$right, 0)
+})
+
+test_that("an R1 3' dip seen only on OB/1 trims both strands", {
+  test_table <- generate_test_table()
+  # Reverse-aligned OB/1 has the read 1 3' end at position 1 for every read length
+  dip <- test_table$type=="OB/1" & test_table$X.pos <= 2
+  test_table[dip, "unmod"] <- 250
+  test_table[dip, "mod"] <- 250
+  test_table$beta <- round(test_table$mod/(test_table$mod+test_table$unmod), 5)
+
+  flipped <- add_CI(post_process_mbias_table(test_table))
+  old_ot <- calculate_cutoff(subset(flipped, strand=="OT" & read_pair == "1"))
+  expect_equal(old_ot[["right"]], 0)
+
+  exact <- add_CI(post_process_mbias_table(test_table, flip=FALSE))
+  cutoffs <- calculate_exact_end_cutoffs(exact)
+  expect_equal(subset(cutoffs, strand=="OT" & read_pair == "1")$right, 2)
+  expect_equal(subset(cutoffs, strand=="OB" & read_pair == "1")$right, 2)
+})
